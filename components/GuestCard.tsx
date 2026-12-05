@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Copy, Check, Trash2, Users, UserCheck, MessageCircle, Pencil, BellRing, PhoneOff } from 'lucide-react'
 import type { Invitado, EstadoInvitado } from '@/lib/supabase'
 import { supabase } from '@/lib/supabase'
@@ -13,6 +13,8 @@ interface Props {
   nombreBoda: string
   showMenores?: boolean
   onDeleted: () => void
+  /** Contenido a la medida de un evento (ej. solteros de boda-hillary-e-ivan). Vacío en los demás. */
+  extra?: ReactNode
 }
 
 const BADGE: Record<EstadoInvitado, string> = {
@@ -89,7 +91,7 @@ function encodeInvite(nombre: string, pases: number, menores: number): string {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted }: Props) {
+export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted, extra }: Props) {
   const [copied, setCopied]     = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing]   = useState(false)
@@ -743,6 +745,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
           </div>
         </div>
       )}
+      {extra}
     </div>
   )
 }

@@ -8,6 +8,8 @@ import { AddGuestForm } from './AddGuestForm'
 import { ListaConfirmados } from './ListaConfirmados'
 import { declinadosDe, sinUsarDe } from '@/lib/conteo'
 import { usePrefs } from '@/lib/prefs'
+import { slugSolteros, listarSolteros, claveNombre, type Soltero } from '@/lib/solteros'
+import { SolterosSeccion, SolterosEnTarjeta } from './Solteros'
 
 interface Props {
   urlBoda: string
@@ -34,6 +36,18 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
     setInvitados((data as Invitado[]) ?? [])
     setLoading(false)
   }, [urlBoda])
+
+  // Solteros: solo los eventos de lib/solteros.ts (los demás no piden nada)
+  const eventoSolteros = slugSolteros(urlBoda)
+  const [solteros, setSolteros] = useState<Soltero[]>([])
+  useEffect(() => {
+    if (!eventoSolteros) return
+    const cargar = () => listarSolteros(eventoSolteros).then(setSolteros).catch(() => {})
+    cargar()
+    const t = setInterval(cargar, 60000)
+    return () => clearInterval(t)
+  }, [eventoSolteros])
+  const solterosDe = (nombre: string) => solteros.filter(s => s.invitacion && claveNombre(s.invitacion) === claveNombre(nombre))
 
   useEffect(() => {
     fetchInvitados()
@@ -84,6 +98,8 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
       <AddGuestForm urlBoda={urlBoda.trim().replace(/\/+$/, '')} onAdded={fetchInvitados} showMenores={usaMenores} nombresMode={usaNombres} />
 
       <ListaConfirmados invitados={invitados} nombreBoda={nombreBoda} />
+
+      {eventoSolteros && <SolterosSeccion solteros={solteros} />}
 
       {/* Filtros */}
       <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Filtrar invitaciones', 'Filter invitations')}>
@@ -138,7 +154,8 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
       ) : (
         <div className="space-y-2.5" aria-label={tr('Lista de invitaciones', 'Invitation list')}>
           {filtered.map(inv => (
-            <GuestCard key={inv.id} invitado={inv} nombreBoda={nombreBoda} showMenores={usaMenores} onDeleted={fetchInvitados} />
+            <GuestCard key={inv.id} invitado={inv} nombreBoda={nombreBoda} showMenores={usaMenores} onDeleted={fetchInvitados}
+              extra={eventoSolteros ? <SolterosEnTarjeta solteros={solterosDe(inv.nombre)} /> : undefined} />
           ))}
         </div>
       )}
