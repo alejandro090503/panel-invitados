@@ -147,6 +147,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
     || invitado.url_boda.includes('amanda-y-jorge')
     || invitado.url_boda.includes('xv-amanda-diaz')
     || invitado.url_boda.includes('xv-karol-mayte-barrientos-briones')
+    || invitado.url_boda.includes('boda-hillary-e-ivan')
     || invitado.url_boda.includes('xv-giselle-cervantes-castillo')
     || invitado.url_boda.includes('bautizo-jorge-esteban-ruiz')
     || invitado.url_boda.includes('mirian-y-gustavo')
