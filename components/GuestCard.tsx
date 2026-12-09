@@ -118,6 +118,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
   // fragment (#). El token no tiene espacios, & ni %, así que atraviesa intacto.
   const usarToken = invitado.url_boda.includes('elsa-y-adrian')
     || invitado.url_boda.includes('xv-kenya-jiomara')
+    || invitado.url_boda.includes('boda-jesus-y-carmen')
     || invitado.url_boda.includes('cumple-yajaira-resendiz')
     || invitado.url_boda.includes('anabel-y-salvador')
     || invitado.url_boda.includes('daniela-y-rafael')
