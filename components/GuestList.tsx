@@ -12,7 +12,7 @@ import { usePrefs } from '@/lib/prefs'
 import { slugSolteros, listarSolteros, claveNombre, type Soltero } from '@/lib/solteros'
 import { SolterosSeccion, SolterosEnTarjeta } from './Solteros'
 
-const IMPORTAR_SLUGS: string[] = []
+const IMPORTAR_SLUGS: string[] = ['boda-bruno-y-mafer']
 
 interface Props {
   urlBoda: string
