@@ -6,6 +6,8 @@ import { GuestCard } from './GuestCard'
 import { ResumenCards } from './ResumenCards'
 import { AddGuestForm } from './AddGuestForm'
 import { ImportarLista } from './ImportarLista'
+import { RecorridoEterna, type EstadoEjemplo } from './RecorridoEterna'
+import { conTutorial } from '@/lib/pruebas'
 import { ListaConfirmados } from './ListaConfirmados'
 import { declinadosDe, sinUsarDe } from '@/lib/conteo'
 import { usePrefs } from '@/lib/prefs'
@@ -97,9 +99,29 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
   // Importar lista desde Excel: solo en estos paneles (lo pidió cada cliente).
   const usaImportar = IMPORTAR_SLUGS.some(sl => urlBoda.includes(sl))
 
+  // Tutorial (solo paneles de lib/pruebas.ts): invitación de ejemplo que solo existe en pantalla
+  const tutorial = conTutorial(urlBoda)
+  const [verEjemplo, setVerEjemplo] = useState<EstadoEjemplo>(false)
+  const invEjemplo: Invitado | null = verEjemplo ? {
+    id: '00000000-0000-0000-0000-000000000000',
+    nombre: usaNombres ? 'Familia Pérez' : 'Familia Ejemplo',
+    pases: usaNombres ? 3 : 2,
+    pases_menores: 0,
+    pases_confirmados: verEjemplo === 'confirmado' ? 2 : 0,
+    nombres_confirmados: verEjemplo === 'confirmado' ? (usaNombres ? ['Juan Pérez', 'María Pérez'] : ['Ana Ejemplo', 'Luis Ejemplo']) : null,
+    nombres_asignados: usaNombres ? ['Juan Pérez', 'María Pérez', 'Óscar Pérez'] : null,
+    telefono: '5512345678',
+    estado: verEjemplo,
+    url_boda: urlBoda,
+    created_at: new Date().toISOString(),
+  } : null
+  const conEjemplo = invEjemplo ? [invEjemplo, ...invitados] : invitados
+
   return (
     <div className="space-y-6">
-      <ResumenCards invitados={invitados} />
+      {tutorial && <RecorridoEterna onEjemplo={setVerEjemplo} evento={nombreBoda} nombres={usaNombres} />}
+
+      <div data-tour="resumen"><ResumenCards invitados={conEjemplo} /></div>
 
       <AddGuestForm urlBoda={urlBoda.trim().replace(/\/+$/, '')} onAdded={fetchInvitados} showMenores={usaMenores} nombresMode={usaNombres} />
 
@@ -107,7 +129,7 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
         <ImportarLista urlBoda={urlBoda} onAdded={fetchInvitados} showMenores={usaMenores} nombresMode={usaNombres} />
       )}
 
-      <ListaConfirmados invitados={invitados} nombreBoda={nombreBoda} />
+      <div data-tour="confirmados"><ListaConfirmados invitados={conEjemplo} nombreBoda={nombreBoda} /></div>
 
       {eventoSolteros && <SolterosSeccion solteros={solteros} />}
 
@@ -141,6 +163,13 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
           </button>
         ))}
       </div>
+
+      {/* Invitación de ejemplo del tutorial: nunca se guarda ni se envía */}
+      {invEjemplo && (
+        <div data-tour="demo">
+          <GuestCard invitado={invEjemplo} nombreBoda={nombreBoda} showMenores={usaMenores} onDeleted={() => {}} />
+        </div>
+      )}
 
       {/* Lista */}
       {loading ? (

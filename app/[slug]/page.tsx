@@ -110,6 +110,7 @@ export default function PanelBoda() {
           <div className="flex items-center gap-2 flex-wrap">
           {album && (
             <Link
+              data-tour="album-btn"
               href={`/${slug}/album`}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors"
               style={{ background: 'rgba(168,138,75,0.12)', border: '1px solid rgba(168,138,75,0.35)', color: 'var(--gold-t)' }}
