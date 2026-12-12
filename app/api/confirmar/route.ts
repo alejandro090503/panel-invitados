@@ -11,6 +11,27 @@ function normalizeUrl(url: string): string {
   return url.trim().replace(/\/+$/, '')
 }
 
+// Si en el panel renombran una invitacion, el link ya enviado sigue llevando el
+// nombre anterior. La tabla invitados_alias (la llena un trigger al renombrar)
+// guarda esos nombres viejos. Solo se consulta cuando el nombre NO coincide con
+// ninguna invitacion: lo que hoy ya encuentra, se sigue encontrando igual.
+async function idPorAlias(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  nombre: string,
+  urlBoda: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from('invitados_alias')
+    .select('invitado_id')
+    .eq('url_boda', normalizeUrl(urlBoda))
+    .ilike('nombre', nombre.trim())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  return (data as { invitado_id?: string } | null)?.invitado_id ?? null
+}
+
 export async function POST(req: NextRequest) {
   const supabaseUrl  = process.env.NEXT_PUBLIC_SUPABASE_URL  ?? ''
   const supabaseKey  = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
@@ -77,6 +98,11 @@ export async function POST(req: NextRequest) {
       const abierta = candidatas.find(c => !c.bloqueado)
       idDestino = (abierta ?? candidatas[0]).id
       if (candidatas.length > 1) duplicados = candidatas.length
+    } else {
+      // Ninguna se llama asi: puede ser un link enviado antes de un renombre.
+      // Si la renombrada ya no existe, el bloque de abajo responde 410.
+      const alias = await idPorAlias(supabase, nombre as string, url_boda)
+      if (alias) idDestino = alias
     }
   }
 
@@ -239,10 +265,28 @@ export async function GET(req: NextRequest) {
 
   consulta = id ? consulta.eq('id', id) : consulta.ilike('nombre', (nombre as string).trim())
 
-  const { data, error } = await consulta.limit(1).maybeSingle()
+  const primera = await consulta.limit(1).maybeSingle()
+  let data = primera.data
+  const error = primera.error
 
   if (error) {
     return Response.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+  }
+
+  // Link enviado antes de un renombre: se devuelve la invitacion con sus datos
+  // de ahora (nombre, pases y nombres asignados actuales).
+  if (!data && !id && nombre) {
+    const alias = await idPorAlias(supabase, nombre, urlBoda)
+    if (alias) {
+      const r = await supabase
+        .from('invitados')
+        .select('id,nombre,estado,pases,pases_menores,pases_confirmados,nombres_confirmados,nombres_asignados,bloqueado')
+        .eq('url_boda', normalizeUrl(urlBoda))
+        .eq('id', alias)
+        .maybeSingle()
+      if (r.error) return Response.json({ error: r.error.message }, { status: 500, headers: CORS_HEADERS })
+      data = r.data
+    }
   }
 
   return Response.json({ ok: true, invitado: data ?? null }, { headers: CORS_HEADERS })

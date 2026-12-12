@@ -376,15 +376,15 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
         '\n' + tr('Conviene avisarles para que vuelvan a abrir su link.', 'It is a good idea to let them know so they open their link again.')
       )
     }
-    // En las bodas con link por nombre (?para= o el token), el link ya enviado
-    // deja de encontrar la invitación si el nombre cambia. Con `?c=<id>` no
-    // pasa: el link apunta a la fila y sobrevive al renombrado.
+    // Con link por nombre (?para= o el token) el link ya enviado lleva el nombre
+    // anterior: el API lo resuelve con invitados_alias (trigger al renombrar).
+    // Con `?c=<id>` ni siquiera hace falta avisar.
     if (nuevoNombre !== invitado.nombre && !usarId) {
       avisos.push(
         tr(`Vas a cambiar el nombre de "${invitado.nombre}" a "${nuevoNombre}".`,
            `You are renaming "${invitado.nombre}" to "${nuevoNombre}".`) + '\n' +
-        tr('El link que ya hayas enviado con el nombre anterior dejará de funcionar. Tendrás que volver a compartir el link nuevo.',
-           'Any link you already sent with the old name will stop working. You will need to share the new link.')
+        tr('El link que ya hayas enviado sigue funcionando: su confirmación llegará a esta misma invitación.',
+           'Any link you already sent keeps working: their response will reach this same invitation.')
       )
     }
     if (avisos.length > 0) {
