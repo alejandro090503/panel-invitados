@@ -213,11 +213,15 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
     || invitado.url_boda.includes('mauricio-y-brenda')
     || invitado.url_boda.includes('omar-y-cari')
 
+  // Messenger reconoce mejor el link con "/" antes del "?" (dominio.app/?i=…):
+  // sin ella, algunos invitados abrían la invitación sin su parte personal.
+  const conBarra = invitado.url_boda.includes('boda-sergio-y-mary')
+  const base = conBarra && !/\/$/.test(invitado.url_boda) && !/\.app\/./.test(invitado.url_boda) ? `${invitado.url_boda}/` : invitado.url_boda
   const link = usarId
-    ? `${invitado.url_boda}?c=${invitado.id}`
+    ? `${base}?c=${invitado.id}`
     : usarToken
-      ? `${invitado.url_boda}?i=${encodeInvite(invitado.nombre, invitado.pases, menores)}`
-      : `${invitado.url_boda}?para=${encodeURIComponent(invitado.nombre)}&pases=${invitado.pases}` + (menores > 0 ? `&menores=${menores}` : '')
+      ? `${base}?i=${encodeInvite(invitado.nombre, invitado.pases, menores)}`
+      : `${base}?para=${encodeURIComponent(invitado.nombre)}&pases=${invitado.pases}` + (menores > 0 ? `&menores=${menores}` : '')
 
   const tieneTel = normalizarTelefono(invitado.telefono).length > 0
   const waHref = waLink(invitado.telefono, mensajeInvitacion(invitado.nombre, nombreBoda, link))
