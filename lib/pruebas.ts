@@ -3,7 +3,8 @@
  * Agregar un evento aquí NO cambia ningún otro panel.
  */
 
-/** Tutorial con voz (X pases y nombres asignados): por ahora solo en los demos */
-const TUTORIAL = ['demo-pases-elysium', 'demo-nombres-elysium']
+/** Tutorial con voz: en todos los paneles Eterna (cada uno en su versión, X pases o nombres asignados).
+ *  Para quitárselo a un evento, agrega su slug a SIN_TUTORIAL. */
+const SIN_TUTORIAL: string[] = []
 
-export const conTutorial = (urlBoda: string) => TUTORIAL.some(s => urlBoda.includes(s))
+export const conTutorial = (urlBoda: string) => !SIN_TUTORIAL.some(s => urlBoda.includes(s))
