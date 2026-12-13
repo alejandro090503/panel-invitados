@@ -2,15 +2,12 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js'
 
 /**
  * Cliente de las rutas del servidor: usa la llave service_role, que nunca llega al navegador.
- * TEMPORAL: el respaldo a la llave pública solo sirve para poder desplegar antes de tener la otra.
- * Se quita en el corte (2_cierre): con la base cerrada, la pública ya no puede confirmar nada.
+ * Sin ella falla de inmediato: con la base cerrada, la pública no puede confirmar nada.
  */
 export function supabaseAdmin(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    ''
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!key) throw new Error('Falta SUPABASE_SERVICE_ROLE_KEY')
   return createClient(url, key, { auth: { persistSession: false } })
 }
 
