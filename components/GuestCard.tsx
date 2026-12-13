@@ -213,14 +213,17 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
     || invitado.url_boda.includes('mauricio-y-brenda')
     || invitado.url_boda.includes('omar-y-cari')
 
-  // Messenger reconoce mejor el link con "/" antes del "?" (dominio.app/?i=…):
-  // sin ella, algunos invitados abrían la invitación sin su parte personal.
-  const conBarra = invitado.url_boda.includes('boda-sergio-y-mary')
-  const base = conBarra && !/\/$/.test(invitado.url_boda) && !/\.app\/./.test(invitado.url_boda) ? `${invitado.url_boda}/` : invitado.url_boda
+  // Messenger a veces abre el link sin su parte "?i=…" y el invitado no puede confirmar.
+  // En estos eventos el token va en la ruta (dominio.app/i/<token>), que nunca se pierde;
+  // la invitación lo convierte a ?i= al abrir.
+  const enRuta = invitado.url_boda.includes('boda-sergio-y-mary')
+  const base = invitado.url_boda
   const link = usarId
     ? `${base}?c=${invitado.id}`
     : usarToken
-      ? `${base}?i=${encodeInvite(invitado.nombre, invitado.pases, menores)}`
+      ? (enRuta
+          ? `${base.replace(/\/+$/, '')}/i/${encodeInvite(invitado.nombre, invitado.pases, menores)}`
+          : `${base}?i=${encodeInvite(invitado.nombre, invitado.pases, menores)}`)
       : `${base}?para=${encodeURIComponent(invitado.nombre)}&pases=${invitado.pases}` + (menores > 0 ? `&menores=${menores}` : '')
 
   const tieneTel = normalizarTelefono(invitado.telefono).length > 0
