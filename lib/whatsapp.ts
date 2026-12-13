@@ -109,6 +109,17 @@ const MENSAJE_POR_EVENTO: Array<{ url: string; texto: string | ((nombre: string)
       'Una historia, un día, una celebración.\n' +
       '#cosislove8',
   },
+  {
+    // Texto de los novios, tal cual.
+    url: 'boda-bruno-y-mafer',
+    texto: (nombre: string) =>
+      `¡Hola, ${nombre}!\n\n` +
+      '¡Nos casamos! Y nos encantaría que fueras parte de este día tan especial para nosotros.\n\n' +
+      'Te compartimos el enlace a tu invitación personalizada, donde encontrarás todos los detalles de nuestra boda y los pases que hemos reservado para ti.\n\n' +
+      'No olvides confirmar tu asistencia antes del 8 de Enero.\n\n' +
+      '¡Que emoción poder compartir este momento contigo!\n\n' +
+      'Bruno & Mafer 🤍',
+  },
 ]
 
 // Botón "Recordar" del panel: solo aparece en los eventos de esta lista y solo
