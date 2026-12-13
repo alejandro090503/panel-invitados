@@ -10,6 +10,7 @@ export async function GET(req: NextRequest) {
   try {
     return NextResponse.json({ ok: true, ...(await limpiarExpirados()) })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    console.error('[album-limpieza]', e)
+    return NextResponse.json({ error: 'error_interno' }, { status: 500 })
   }
 }

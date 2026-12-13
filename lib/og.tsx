@@ -9,19 +9,18 @@ export const OG_SIZE = { width: 1200, height: 630 }
 
 type Boda = { slug: string; nombre: string; url_boda: string }
 
-// Lee la boda con la llave pública: corre en el servidor al pedir la imagen.
+// Solo datos públicos del evento (panel_info): corre en el servidor al pedir la imagen.
 export async function leerBoda(slug: string): Promise<Boda | null> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) return null
   try {
     const r = await fetch(
-      `${url}/rest/v1/bodas?select=slug,nombre,url_boda&slug=eq.${encodeURIComponent(slug)}&limit=1`,
+      `${url}/rest/v1/rpc/panel_info?p_slug=${encodeURIComponent(slug)}`,
       { headers: { apikey: key, Authorization: `Bearer ${key}` }, next: { revalidate: 3600 } },
     )
     if (!r.ok) return null
-    const rows = (await r.json()) as Boda[]
-    return rows[0] ?? null
+    return (await r.json()) as Boda | null
   } catch {
     return null
   }

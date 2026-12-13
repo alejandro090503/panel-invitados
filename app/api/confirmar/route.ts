@@ -1,31 +1,19 @@
-import { createClient } from '@supabase/supabase-js'
 import { NextRequest } from 'next/server'
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-}
-
-function normalizeUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '')
-}
+import { supabaseAdmin, CORS_HEADERS, errorInterno, normalizeUrl, llamado, invitacionSinUrl } from '@/lib/supabaseAdmin'
 
 // Si en el panel renombran una invitacion, el link ya enviado sigue llevando el
 // nombre anterior. La tabla invitados_alias (la llena un trigger al renombrar)
 // guarda esos nombres viejos. Solo se consulta cuando el nombre NO coincide con
 // ninguna invitacion: lo que hoy ya encuentra, se sigue encontrando igual.
 async function idPorAlias(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
+  supabase: ReturnType<typeof supabaseAdmin>,
   nombre: string,
   urlBoda: string,
 ): Promise<string | null> {
-  const { data } = await supabase
-    .from('invitados_alias')
-    .select('invitado_id')
-    .eq('url_boda', normalizeUrl(urlBoda))
-    .ilike('nombre', nombre.trim())
+  const { data } = await llamado(
+    supabase.from('invitados_alias').select('invitado_id').eq('url_boda', normalizeUrl(urlBoda)),
+    nombre,
+  )
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -33,9 +21,7 @@ async function idPorAlias(
 }
 
 export async function POST(req: NextRequest) {
-  const supabaseUrl  = process.env.NEXT_PUBLIC_SUPABASE_URL  ?? ''
-  const supabaseKey  = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
-  const supabase     = createClient(supabaseUrl, supabaseKey)
+  const supabase = supabaseAdmin()
 
   let body: {
     id?: string
@@ -81,11 +67,10 @@ export async function POST(req: NextRequest) {
   let duplicados = 0
 
   if (!idDestino && url_boda) {
-    const { data: candidatas } = await supabase
-      .from('invitados')
-      .select('id,bloqueado')
-      .ilike('nombre', (nombre as string).trim())
-      .eq('url_boda', normalizeUrl(url_boda))
+    const { data: candidatas } = await llamado(
+      supabase.from('invitados').select('id,bloqueado').eq('url_boda', normalizeUrl(url_boda)),
+      nombre as string,
+    )
       .order('created_at', { ascending: true })
 
     // Si hay varias con el mismo nombre se escribe SOLO en la mas antigua (la
@@ -106,17 +91,26 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Sin id ni url_boda jamás se escribe en más de una invitación: se resuelve antes a una sola fila
+  if (!idDestino && !url_boda) {
+    const r = await invitacionSinUrl(supabase, req.headers.get('origin'), nombre as string)
+    if (r.error) return errorInterno('confirmar', r.error)
+    if (r.ambiguo) {
+      return Response.json({ ok: false, error: 'url_boda es requerido' }, { status: 400, headers: CORS_HEADERS })
+    }
+    if (!r.id) {
+      return Response.json({ ok: false, matched: 0, error: 'no_match' }, { status: 404, headers: CORS_HEADERS })
+    }
+    idDestino = r.id
+  }
+
   let query = supabase
     .from('invitados')
     .update(updateData)
     .eq('bloqueado', false)
 
   // Con `id` el link sobrevive a que el cliente renombre la invitacion.
-  if (idDestino) {
-    query = query.eq('id', idDestino)
-  } else {
-    query = query.ilike('nombre', (nombre as string).trim())
-  }
+  query = idDestino ? query.eq('id', idDestino) : llamado(query, nombre as string)
 
   if (url_boda) {
     query = query.eq('url_boda', normalizeUrl(url_boda))
@@ -126,7 +120,7 @@ export async function POST(req: NextRequest) {
   const { data: updated, error } = await query.select('id')
 
   if (error) {
-    return Response.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+    return errorInterno('confirmar', error)
   }
 
   const matched = Array.isArray(updated) ? updated.length : 0
@@ -165,12 +159,10 @@ export async function POST(req: NextRequest) {
     // La invitación puede existir y estar BLOQUEADA: el UPDATE la excluyó y
     // por eso matched es 0. Sin este corte se crearía un duplicado con el
     // mismo nombre, que es peor que no registrar nada.
-    const { data: bloqueada } = await supabase
-      .from('invitados')
-      .select('id')
-      .ilike('nombre', nombreLimpio)
-      .eq('url_boda', normalizeUrl(url_boda))
-      .eq('bloqueado', true)
+    const { data: bloqueada } = await llamado(
+      supabase.from('invitados').select('id').eq('url_boda', normalizeUrl(url_boda)).eq('bloqueado', true),
+      nombreLimpio,
+    )
       .limit(1)
       .maybeSingle()
 
@@ -193,11 +185,10 @@ export async function POST(req: NextRequest) {
       .maybeSingle()
 
     if (boda?.borrado_definitivo) {
-      const { data: lapida } = await supabase
-        .from('invitados_borrados')
-        .select('id')
-        .ilike('nombre', nombreLimpio)
-        .eq('url_boda', urlNormalizada)
+      const { data: lapida } = await llamado(
+        supabase.from('invitados_borrados').select('id').eq('url_boda', urlNormalizada),
+        nombreLimpio,
+      )
         .limit(1)
         .maybeSingle()
 
@@ -230,7 +221,7 @@ export async function POST(req: NextRequest) {
     })
 
     if (insError) {
-      return Response.json({ error: insError.message }, { status: 500, headers: CORS_HEADERS })
+      return errorInterno('confirmar', insError)
     }
 
     return Response.json({ ok: true, matched: 0, created: true, estado }, { headers: CORS_HEADERS })
@@ -240,9 +231,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL  ?? ''
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
-  const supabase    = createClient(supabaseUrl, supabaseKey)
+  const supabase = supabaseAdmin()
 
   const url     = new URL(req.url)
   const id      = url.searchParams.get('id')
@@ -263,14 +252,14 @@ export async function GET(req: NextRequest) {
     .select('id,nombre,estado,pases,pases_menores,pases_confirmados,nombres_confirmados,nombres_asignados,bloqueado')
     .eq('url_boda', normalizeUrl(urlBoda))
 
-  consulta = id ? consulta.eq('id', id) : consulta.ilike('nombre', (nombre as string).trim())
+  consulta = id ? consulta.eq('id', id) : llamado(consulta, nombre as string)
 
   const primera = await consulta.limit(1).maybeSingle()
   let data = primera.data
   const error = primera.error
 
   if (error) {
-    return Response.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+    return errorInterno('confirmar', error)
   }
 
   // Link enviado antes de un renombre: se devuelve la invitacion con sus datos
@@ -284,7 +273,7 @@ export async function GET(req: NextRequest) {
         .eq('url_boda', normalizeUrl(urlBoda))
         .eq('id', alias)
         .maybeSingle()
-      if (r.error) return Response.json({ error: r.error.message }, { status: 500, headers: CORS_HEADERS })
+      if (r.error) return errorInterno('confirmar', r.error)
       data = r.data
     }
   }

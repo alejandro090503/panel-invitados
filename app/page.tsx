@@ -2,13 +2,21 @@
 import { useEffect, useState } from 'react'
 import { PasswordGate } from '@/components/PasswordGate'
 import { AdminPanel } from '@/components/AdminPanel'
+import { sesionViva } from '@/lib/sesion'
+import { EVENTO_VENCIDA, cerrarSesion } from '@/lib/token'
 
 export default function Home() {
   const [auth, setAuth] = useState<boolean | null>(null)
 
   useEffect(() => {
-    const ok = sessionStorage.getItem('panel_auth_admin') === '1'
-    setAuth(ok)
+    // null = no se pudo preguntar: no se saca a quien ya había entrado
+    sesionViva('admin').then(viva => {
+      if (viva === false) cerrarSesion('admin')
+      setAuth(viva !== false)
+    })
+    const alVencer = () => setAuth(false)
+    window.addEventListener(EVENTO_VENCIDA, alVencer)
+    return () => window.removeEventListener(EVENTO_VENCIDA, alVencer)
   }, [])
 
   if (auth === null) return null
@@ -17,7 +25,6 @@ export default function Home() {
     return (
       <PasswordGate
         nombrePareja="Elysium Admin"
-        password={(process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? 'elysium2026').trim()}
         slug="admin"
         onSuccess={() => setAuth(true)}
       />

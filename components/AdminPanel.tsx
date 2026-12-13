@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { Boda } from '@/lib/supabase'
+import { sesionSigue } from '@/lib/sesion'
 import { BodaCard } from './BodaCard'
 import { NewBodaForm } from './NewBodaForm'
 
@@ -10,11 +11,12 @@ export function AdminPanel() {
   const [loading, setLoading] = useState(true)
 
   const fetchBodas = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('bodas')
       .select('*')
       .order('created_at', { ascending: false })
-    setBodas((data as Boda[]) ?? [])
+    if (error || (!data.length && !(await sesionSigue()))) { setLoading(false); return }
+    setBodas(data as Boda[])
     setLoading(false)
   }, [])
 

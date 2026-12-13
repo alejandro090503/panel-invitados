@@ -2,18 +2,18 @@
 import { useState, useRef } from 'react'
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import { usePrefs } from '@/lib/prefs'
+import { entrar, type ResultadoEntrar } from '@/lib/sesion'
 
 interface Props {
   nombrePareja: string
-  password: string
   slug: string
   onSuccess: () => void
 }
 
-export function PasswordGate({ nombrePareja, password, slug, onSuccess }: Props) {
+export function PasswordGate({ nombrePareja, slug, onSuccess }: Props) {
   const [value, setValue] = useState('')
   const [show, setShow] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<Exclude<ResultadoEntrar, 'ok'> | null>(null)
   const [loading, setLoading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { tr } = usePrefs()
@@ -21,15 +21,14 @@ export function PasswordGate({ nombrePareja, password, slug, onSuccess }: Props)
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
-    await new Promise(r => setTimeout(r, 400))
-    if (value === password.trim()) {
-      sessionStorage.setItem(`panel_auth_${slug}`, '1')
+    const r = await entrar(slug, value)
+    if (r === 'ok') {
       onSuccess()
     } else {
-      setError(true)
+      setError(r)
       setLoading(false)
-      setValue('')
-      setTimeout(() => setError(false), 2000)
+      if (r === 'clave') setValue('')
+      setTimeout(() => setError(null), r === 'clave' ? 2000 : 8000)
       inputRef.current?.focus()
     }
   }
@@ -73,7 +72,7 @@ export function PasswordGate({ nombrePareja, password, slug, onSuccess }: Props)
               autoComplete="current-password"
               placeholder="••••••••"
               aria-describedby={error ? 'pass-error' : undefined}
-              aria-invalid={error}
+              aria-invalid={!!error}
               className="w-full rounded-xl px-4 py-3 pr-12 text-base transition-all duration-200 focus:outline-none focus:ring-2"
               style={{
                 background: 'rgb(var(--surface-rgb) / 0.85)',
@@ -94,7 +93,11 @@ export function PasswordGate({ nombrePareja, password, slug, onSuccess }: Props)
 
           {error && (
             <p id="pass-error" role="alert" className="text-xs mt-2 animate-in" style={{ color: 'var(--danger)' }}>
-              {tr('Contraseña incorrecta. Inténtalo de nuevo.', 'Wrong password. Please try again.')}
+              {error === 'espera'
+                ? tr('Demasiados intentos. Espera 15 minutos y vuelve a intentarlo.', 'Too many attempts. Wait 15 minutes and try again.')
+                : error === 'conexion'
+                  ? tr('No pudimos conectar, intenta de nuevo.', 'We could not connect, please try again.')
+                  : tr('Contraseña incorrecta. Inténtalo de nuevo.', 'Wrong password. Please try again.')}
             </p>
           )}
 

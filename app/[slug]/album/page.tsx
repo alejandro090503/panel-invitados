@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Download, EyeOff, Eye, X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
-import { supabase, type Boda } from '@/lib/supabase'
+import { SinConexion } from '@/components/SinConexion'
+import { usePanel } from '@/lib/usePanel'
 import { infoAlbum, urlPublica, fechaBonita, listarFotos, ocultarFoto, type InfoAlbum, type FotoAlbum } from '@/lib/album'
 import { usePrefs } from '@/lib/prefs'
 import { esSoloAlbum } from '@/lib/soloAlbum'
@@ -14,7 +15,7 @@ export default function AlbumNoviosPage() {
   const { slug } = useParams<{ slug: string }>()
   const router = useRouter()
   const { tr, idioma } = usePrefs()
-  const [boda, setBoda] = useState<Boda | null>(null)
+  const { boda, auth, notFound, sinConexion, reintentar } = usePanel(slug)
   const [info, setInfo] = useState<InfoAlbum | null | undefined>(undefined)
   const [fotos, setFotos] = useState<Foto[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -24,10 +25,9 @@ export default function AlbumNoviosPage() {
 
   // Mismo acceso que el panel: si no entró con su contraseña, regresa al panel.
   useEffect(() => {
-    if (sessionStorage.getItem(`panel_auth_${slug}`) !== '1') { router.replace(`/${slug}`); return }
-    supabase.from('bodas').select('*').eq('slug', slug).single().then(({ data }) => setBoda(data as Boda))
-    infoAlbum(slug).then(setInfo)
-  }, [slug, router])
+    if (auth === false || notFound) router.replace(`/${slug}`)
+  }, [auth, notFound, slug, router])
+  useEffect(() => { infoAlbum(slug).then(setInfo) }, [slug])
 
   const cargar = useCallback(async () => {
     if (!boda) return
@@ -73,6 +73,8 @@ export default function AlbumNoviosPage() {
   }
 
   const foto = abierta != null ? visibles[abierta] : null
+
+  if (sinConexion) return <SinConexion onReintentar={reintentar} />
 
   return (
     <main className="min-h-dvh px-4 py-8 sm:px-6 lg:px-8">

@@ -1,7 +1,9 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { Copy, Check, ExternalLink, Users, Trash2, KeyRound } from 'lucide-react'
+import { Copy, Check, ExternalLink, Users, Trash2, KeyRound, RefreshCw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { cambiarClaveAlbum } from '@/lib/album'
+import { mensajeClave } from '@/lib/mensajeClave'
 import type { Boda, Invitado } from '@/lib/supabase'
 
 interface Props {
@@ -10,7 +12,10 @@ interface Props {
 }
 
 export function BodaCard({ boda, onDeleted }: Props) {
-  const [copied, setCopied] = useState<'panel' | 'pass' | null>(null)
+  const [copied, setCopied] = useState<'panel' | 'pass' | 'mensaje' | null>(null)
+  /** Contraseña recién cambiada: se queda a la vista para mandarla al cliente */
+  const [nueva, setNueva] = useState<{ clave: string; anterior: string; albumOk: boolean } | null>(null)
+  const [cambiando, setCambiando] = useState(false)
   const [stats, setStats] = useState({ total: 0, confirmados: 0, pendientes: 0 })
 
   const panelUrl = typeof window !== 'undefined' ? `${window.location.origin}/${boda.slug}` : ''
@@ -32,7 +37,7 @@ export function BodaCard({ boda, onDeleted }: Props) {
     loadStats()
   }, [boda.url_boda])
 
-  async function copyText(text: string, type: 'panel' | 'pass') {
+  async function copyText(text: string, type: 'panel' | 'pass' | 'mensaje') {
     await navigator.clipboard.writeText(text)
     setCopied(type)
     setTimeout(() => setCopied(null), 2000)
@@ -40,9 +45,38 @@ export function BodaCard({ boda, onDeleted }: Props) {
 
   async function deleteBoda() {
     if (!confirm(`¿Eliminar el panel de ${boda.nombre}? Los invitados también se borrarán.`)) return
-    await supabase.from('invitados').delete().eq('url_boda', boda.url_boda)
-    await supabase.from('bodas').delete().eq('id', boda.id)
+    const { data, error } = await supabase.rpc('panel_borrar_evento', { p_id: boda.id })
+    if (error || !data?.ok) {
+      alert('No se pudo eliminar el panel. Vuelve a entrar e intenta de nuevo.')
+      return
+    }
     onDeleted()
+  }
+
+  async function nuevaClave() {
+    if (!confirm(
+      `¿Crear una contraseña nueva para ${boda.nombre}? La actual deja de servir y se cierran las sesiones abiertas. Al terminar podrás copiar el mensaje para el cliente.`
+    )) return
+    setCambiando(true)
+    const { data, error } = await supabase.rpc('panel_nueva_clave', { p_id: boda.id })
+    if (error || !data?.ok) {
+      setCambiando(false)
+      alert('No se pudo cambiar la contraseña. Vuelve a entrar e intenta de nuevo.')
+      return
+    }
+    const { clave, anterior } = data as { clave: string; anterior: string }
+    const albumOk = await cambiarClaveAlbum(boda.slug, anterior, clave)
+    setNueva({ clave, anterior, albumOk })
+    setCambiando(false)
+    onDeleted()
+  }
+
+  async function reintentarAlbum() {
+    if (!nueva) return
+    setCambiando(true)
+    const albumOk = await cambiarClaveAlbum(boda.slug, nueva.anterior, nueva.clave)
+    setNueva({ ...nueva, albumOk })
+    setCambiando(false)
   }
 
   return (
@@ -118,6 +152,15 @@ export function BodaCard({ boda, onDeleted }: Props) {
         </button>
 
         <button
+          onClick={nuevaClave}
+          disabled={cambiando}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-50"
+          style={{ background: 'rgba(168,138,75,0.10)', color: 'var(--bronze-t)', border: '1px solid rgba(168,138,75,0.25)' }}
+        >
+          <RefreshCw size={13} /> Nueva contraseña
+        </button>
+
+        <button
           onClick={deleteBoda}
           aria-label={`Eliminar panel de ${boda.nombre}`}
           className="p-2 rounded-xl transition-all duration-200 active:scale-95 ml-auto"
@@ -128,6 +171,33 @@ export function BodaCard({ boda, onDeleted }: Props) {
           <Trash2 size={14} strokeWidth={1.8} />
         </button>
       </div>
+
+      {nueva && (
+        <div
+          role="status"
+          className="mt-3 rounded-xl px-4 py-3 text-xs space-y-2"
+          style={{ background: 'rgba(168,138,75,0.07)', border: '1px solid rgba(168,138,75,0.18)', color: 'var(--ink)' }}
+        >
+          <p>Contraseña nueva: <span className="font-mono">{nueva.clave}</span></p>
+          {!nueva.albumOk && (
+            <p style={{ color: 'var(--warn-t)' }}>
+              La clave del álbum de fotos no se actualizó: el cliente no podrá ver sus fotos hasta corregirla.{' '}
+              <button type="button" onClick={reintentarAlbum} disabled={cambiando} className="underline">Reintentar</button>
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => copyText(mensajeClave(boda.nombre, panelUrl, nueva.clave), 'mensaje')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 active:scale-95"
+            style={{ background: 'rgba(168,138,75,0.10)', color: 'var(--bronze-t)', border: '1px solid rgba(168,138,75,0.25)' }}
+          >
+            {copied === 'mensaje'
+              ? <><Check size={13} /> Copiado</>
+              : <><Copy size={13} /> Copiar mensaje para el cliente</>
+            }
+          </button>
+        </div>
+      )}
     </div>
   )
 }

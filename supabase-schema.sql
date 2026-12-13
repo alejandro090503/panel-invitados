@@ -9,7 +9,7 @@ create table if not exists bodas (
   slug       text unique not null,
   nombre     text not null,
   url_boda   text not null,
-  password   text not null default 'elysium2026',
+  password   text not null,
   created_at timestamptz not null default now()
 );
 

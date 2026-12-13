@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { esSoloAlbum } from '@/lib/soloAlbum'
-import { supabase } from '@/lib/supabase'
-import type { Boda } from '@/lib/supabase'
 import { PasswordGate } from '@/components/PasswordGate'
+import { SinConexion } from '@/components/SinConexion'
+import { usePanel } from '@/lib/usePanel'
 import { GuestList } from '@/components/GuestList'
 import { usePrefs } from '@/lib/prefs'
 import Link from 'next/link'
@@ -20,9 +20,7 @@ import { infoAlbum, type InfoAlbum } from '@/lib/album'
 
 export default function PanelBoda() {
   const { slug } = useParams<{ slug: string }>()
-  const [boda, setBoda] = useState<Boda | null>(null)
-  const [notFound, setNotFound] = useState(false)
-  const [auth, setAuth] = useState<boolean | null>(null)
+  const { info, boda, auth, notFound, sinConexion, reintentar, alEntrar } = usePanel(slug)
   // Solo los eventos con álbum activado (fila en album_eventos) muestran el botón
   const [album, setAlbum] = useState<InfoAlbum | null>(null)
   useEffect(() => { if (auth) infoAlbum(slug).then(setAlbum) }, [auth, slug])
@@ -31,25 +29,7 @@ export default function PanelBoda() {
   const soloAlbum = esSoloAlbum(slug)
   useEffect(() => { if (auth && soloAlbum) router.replace(`/${slug}/album`) }, [auth, soloAlbum, slug, router])
 
-  useEffect(() => {
-    async function loadBoda() {
-      const { data } = await supabase
-        .from('bodas')
-        .select('*')
-        .eq('slug', slug)
-        .single()
-
-      if (!data) {
-        setNotFound(true)
-        return
-      }
-
-      setBoda(data as Boda)
-      const ok = sessionStorage.getItem(`panel_auth_${slug}`) === '1'
-      setAuth(ok)
-    }
-    loadBoda()
-  }, [slug])
+  if (sinConexion) return <SinConexion onReintentar={reintentar} />
 
   if (notFound) {
     return (
@@ -70,7 +50,7 @@ export default function PanelBoda() {
     )
   }
 
-  if (!boda || auth === null || (auth && soloAlbum)) {
+  if (!info || auth === null || (auth && (!boda || soloAlbum))) {
     return (
       <div className="min-h-dvh flex items-center justify-center">
         <div
@@ -81,13 +61,12 @@ export default function PanelBoda() {
     )
   }
 
-  if (!auth) {
+  if (!auth || !boda) {
     return (
       <PasswordGate
-        nombrePareja={boda.nombre}
-        password={boda.password}
-        slug={boda.slug}
-        onSuccess={() => setAuth(true)}
+        nombrePareja={info.nombre}
+        slug={info.slug}
+        onSuccess={alEntrar}
       />
     )
   }
@@ -143,7 +122,7 @@ export default function PanelBoda() {
             </a>
           </div>
         ) : (
-          <GuestList urlBoda={boda.url_boda} nombreBoda={boda.nombre} />
+          <GuestList bodaId={boda.id} urlBoda={boda.url_boda} nombreBoda={boda.nombre} />
         )}
       </div>
 

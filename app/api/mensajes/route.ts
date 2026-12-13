@@ -1,25 +1,9 @@
-import { createClient } from '@supabase/supabase-js'
 import { NextRequest } from 'next/server'
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-}
+import { supabaseAdmin, CORS_HEADERS, errorInterno, normalizeUrl } from '@/lib/supabaseAdmin'
 
 const MAX_NOMBRE = 60
 const MAX_MENSAJE = 500
 const MAX_LISTA = 100
-
-function normalizeUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '')
-}
-
-function client() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
-  return createClient(supabaseUrl, supabaseKey)
-}
 
 /**
  * Muro de mensajes de los invitados.
@@ -46,7 +30,7 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const supabase = client()
+  const supabase = supabaseAdmin()
 
   const { data, error } = await supabase
     .from('mensajes')
@@ -55,7 +39,7 @@ export async function POST(req: NextRequest) {
     .single()
 
   if (error) {
-    return Response.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+    return errorInterno('mensajes', error)
   }
 
   return Response.json({ ok: true, mensaje: data }, { headers: CORS_HEADERS })
@@ -69,7 +53,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: 'url_boda es requerido' }, { status: 400, headers: CORS_HEADERS })
   }
 
-  const supabase = client()
+  const supabase = supabaseAdmin()
 
   const { data, error } = await supabase
     .from('mensajes')
@@ -80,7 +64,7 @@ export async function GET(req: NextRequest) {
     .limit(MAX_LISTA)
 
   if (error) {
-    return Response.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+    return errorInterno('mensajes', error)
   }
 
   return Response.json({ ok: true, mensajes: data ?? [] }, { headers: CORS_HEADERS })

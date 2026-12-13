@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PlusCircle } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
@@ -16,16 +16,6 @@ function toSlug(text: string): string {
     .replace(/^-|-$/g, '')
 }
 
-function generatePassword(nombre: string): string {
-  const base = nombre
-    .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z]/g, '')
-    .slice(0, 8)
-  const year = new Date().getFullYear()
-  return `${base}${year}`
-}
-
 const INPUT_CLASS = 'w-full rounded-xl px-4 py-2.5 text-sm transition-all duration-200 focus:outline-none focus:ring-2 placeholder:text-[var(--muted-3)]'
 const INPUT_STYLE: React.CSSProperties = {
   background: 'rgb(var(--surface-rgb) / 0.85)',
@@ -40,7 +30,17 @@ export function NewBodaForm({ onCreated }: Props) {
   const [error, setError] = useState('')
 
   const slug = toSlug(nombre)
-  const password = nombre.trim() ? generatePassword(nombre) : ''
+  const [password, setPassword] = useState('')
+
+  // La contraseña la genera la base (palabra-palabra-0000), al azar y distinta para cada panel
+  const pedirClave = useCallback(async () => {
+    const { data } = await supabase.rpc('panel_clave_sugerida')
+    const clave = typeof data === 'string' ? data : ''
+    setPassword(clave)
+    return clave
+  }, [])
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- el setState ocurre tras el await
+  useEffect(() => { pedirClave() }, [pedirClave])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -52,11 +52,18 @@ export function NewBodaForm({ onCreated }: Props) {
     setLoading(true)
     setError('')
 
+    const clave = password || await pedirClave()
+    if (!clave) {
+      setError('Tu sesión expiró. Recarga la página y vuelve a entrar.')
+      setLoading(false)
+      return
+    }
+
     const { error: sbError } = await supabase.from('bodas').insert({
       slug,
       nombre: nombreTrimmed,
       url_boda: urlTrimmed.replace(/\/+$/, ''),
-      password,
+      password: clave,
     })
 
     if (sbError) {
@@ -69,6 +76,7 @@ export function NewBodaForm({ onCreated }: Props) {
       return
     }
 
+    pedirClave()
     setNombre('')
     setUrlBoda('')
     setLoading(false)

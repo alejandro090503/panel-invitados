@@ -11,17 +11,20 @@ import { conTutorial } from '@/lib/pruebas'
 import { ListaConfirmados } from './ListaConfirmados'
 import { declinadosDe, sinUsarDe } from '@/lib/conteo'
 import { usePrefs } from '@/lib/prefs'
+import { sesionSigue } from '@/lib/sesion'
+import { useCambios } from '@/lib/enVivo'
 import { slugSolteros, listarSolteros, claveNombre, type Soltero } from '@/lib/solteros'
 import { SolterosSeccion, SolterosEnTarjeta } from './Solteros'
 
 const IMPORTAR_SLUGS: string[] = ['boda-bruno-y-mafer']
 
 interface Props {
+  bodaId: string
   urlBoda: string
   nombreBoda: string
 }
 
-export function GuestList({ urlBoda, nombreBoda }: Props) {
+export function GuestList({ bodaId, urlBoda, nombreBoda }: Props) {
   const { tr } = usePrefs()
   const [invitados, setInvitados] = useState<Invitado[]>([])
   const [loading, setLoading]     = useState(true)
@@ -35,10 +38,10 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
       .eq('url_boda', normalizedUrl)
       .order('created_at', { ascending: false })
 
-    if (error) {
-      console.error('Fetch invitados error:', error)
-    }
-    setInvitados((data as Invitado[]) ?? [])
+    // Sin respuesta o con la sesión vencida se conserva la lista que ya se veía
+    if (error) console.error('Fetch invitados error:', error)
+    if (error || (!data.length && !(await sesionSigue()))) { setLoading(false); return }
+    setInvitados(data as Invitado[])
     setLoading(false)
   }, [urlBoda])
 
@@ -56,23 +59,10 @@ export function GuestList({ urlBoda, nombreBoda }: Props) {
 
   useEffect(() => {
     fetchInvitados()
+  }, [fetchInvitados])
 
-    // Tiempo real — escucha cambios en la tabla
-    const normalizedUrl = urlBoda.trim().replace(/\/+$/, '')
-    const channel = supabase
-      .channel(`invitados-${normalizedUrl}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'invitados',
-        filter: `url_boda=eq.${normalizedUrl}`,
-      }, () => {
-        fetchInvitados()
-      })
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel) }
-  }, [fetchInvitados, urlBoda])
+  // Tiempo real: cambios en las invitaciones
+  useCambios(bodaId, fetchInvitados)
 
   // La pestaña Declinaron muestra a TODAS las invitaciones que suman en la
   // tarjeta "Personas que declinaron" (también las familias donde alguien no va).

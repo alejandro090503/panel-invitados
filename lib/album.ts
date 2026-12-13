@@ -49,6 +49,12 @@ export async function listarFotos(slug: string, clave: string): Promise<FotoAlbu
   return (data ?? []) as FotoAlbum[]
 }
 
+/** El álbum se abre con la contraseña del panel: si esa cambia, esta también. Sin álbum no pasa nada. */
+export async function cambiarClaveAlbum(slug: string, vieja: string, nueva: string): Promise<boolean> {
+  const { data, error } = await albumDb().rpc('album_cambiar_clave', { p_slug: slug, p_clave_vieja: vieja, p_clave_nueva: nueva })
+  return !error && !!data?.ok
+}
+
 export async function ocultarFoto(slug: string, clave: string, id: string, oculto: boolean): Promise<void> {
   const { error } = await albumDb().rpc('album_ocultar', { p_slug: slug, p_clave: clave, p_id: id, p_oculto: oculto })
   if (error) throw new Error(error.message)
