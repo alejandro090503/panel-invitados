@@ -217,7 +217,9 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
   // En estos eventos el token va en la ruta (dominio.app/i/<token>), que nunca se pierde;
   // la invitación lo convierte a ?i= al abrir.
   const enRuta = invitado.url_boda.includes('boda-sergio-y-mary')
-  const base = invitado.url_boda
+  // Valeria & Yuriana: la invitación cambió de dominio. Solo cambia el link que se envía;
+  // en la base de datos sus invitados siguen guardados con "yuliana".
+  const base = invitado.url_boda.replace('boda-valeria-y-yuliana.vercel.app', 'boda-valeria-y-yuriana.vercel.app')
   const link = usarId
     ? `${base}?c=${invitado.id}`
     : usarToken
