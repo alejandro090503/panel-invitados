@@ -4,6 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { ImagePlus, Volume2, VolumeX, X } from 'lucide-react'
 import { listarHistorias, urlPublica, type FotoHistoria } from '@/lib/album'
 import { usePrefs } from '@/lib/prefs'
+import { esVideoPath } from '@/lib/video-album'
 
 const DURACION = 5000
 const ESPERA_FOTO = 8000
@@ -15,6 +16,8 @@ interface Props {
   slug: string
   cancion: string | null
   puedeSubir: boolean
+  /** El álbum acepta videos: solo cambia el texto del botón */
+  conVideo?: boolean
   subiendo: { hechas: number; total: number } | null
   fallidas: number
   /** Rutas recién subidas: se muestran primero. `nonce` cambia con cada tanda. */
@@ -28,12 +31,13 @@ function masReciente(fotos: FotoHistoria[], base: string | null): string | null 
 }
 
 /** Una sola historia con todas las fotos del evento, a pantalla completa. */
-export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fallidas, nuevas, onAgregar, onCerrar }: Props) {
+export default function HistoriasAlbum({ slug, cancion, puedeSubir, conVideo, subiendo, fallidas, nuevas, onAgregar, onCerrar }: Props) {
   const { tr, idioma } = usePrefs()
   const [vista, setVista] = useState<Vista>({ lista: [], i: 0 })
   const [lista, setLista] = useState(false)
   const [cargadaId, setCargadaId] = useState<string | null>(null)
   const [sonido, setSonido] = useState(false)
+  const [conVoz, setConVoz] = useState(true)
 
   const vistaRef = useRef(vista)
   const ultima = useRef<string | null>(null)
@@ -44,6 +48,7 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
   const barra = useRef<HTMLDivElement>(null)
   const foto = useRef<HTMLDivElement>(null)
   const audio = useRef<HTMLAudioElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const nonceVisto = useRef(nuevas.nonce)
 
@@ -141,6 +146,7 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
   const proxima = vista.lista[vista.i + 1]
   const idActual = actual?.id
   const cargada = !!idActual && cargadaId === idActual
+  const esVideo = !!actual && esVideoPath(actual.path)
 
   /* Si la señal está lenta, a los 8 s sigue con la miniatura */
   useEffect(() => {
@@ -153,12 +159,27 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
   useEffect(() => {
     if (!proxima) return
     const img = new Image()
-    img.src = urlPublica(proxima.path)
+    img.src = urlPublica(esVideoPath(proxima.path) ? proxima.thumb : proxima.path)
   }, [proxima])
 
   /* Avance de la barra */
   useEffect(() => {
     if (!idActual || !cargada) return
+    if (esVideo) {
+      let raf = 0
+      const paso = () => {
+        const v = video.current
+        if (v && barra.current && v.duration) barra.current.style.transform = `scaleX(${Math.min(1, v.currentTime / v.duration)})`
+        if (v) {
+          const debePausar = presionando.current || subiendoRef.current || document.hidden
+          if (debePausar && !v.paused) v.pause()
+          else if (!debePausar && v.paused && !v.ended) v.play().catch(() => {})
+        }
+        raf = requestAnimationFrame(paso)
+      }
+      raf = requestAnimationFrame(paso)
+      return () => cancelAnimationFrame(raf)
+    }
     let raf = 0
     let antes = performance.now()
     const paso = (ahora: number) => {
@@ -173,7 +194,24 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
     }
     raf = requestAnimationFrame(paso)
     return () => cancelAnimationFrame(raf)
-  }, [idActual, cargada, siguiente])
+  }, [idActual, cargada, siguiente, esVideo])
+
+  /* Video: la música se pausa mientras se ve y vuelve después. Si el navegador no deja
+     reproducir con sonido, arranca en silencio y el botón de bocina lo activa. */
+  useEffect(() => {
+    if (!esVideo || !idActual) return
+    const a = audio.current
+    const pausoMusica = !!a && !a.paused
+    if (pausoMusica) a!.pause()
+    const v = video.current
+    if (v) {
+      v.muted = !conVoz
+      v.play().catch(() => { v.muted = true; setConVoz(false); v.play().catch(() => {}) })
+    }
+    return () => { if (pausoMusica && a && !a.dataset.silencio && !document.hidden) a.play().catch(() => {}) }
+    // conVoz se lee al empezar cada video; cambiarlo no reinicia el video
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esVideo, idActual])
 
   /* Pantalla: sin scroll detrás, teclado y foco */
   useEffect(() => {
@@ -205,6 +243,13 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
       a.pause()
     }
   }, [])
+
+  function alternarVoz() {
+    const v = video.current
+    const nueva = !conVoz
+    setConVoz(nueva)
+    if (v) { v.muted = !nueva; if (nueva) v.play().catch(() => {}) }
+  }
 
   function alternarSonido() {
     const a = audio.current
@@ -280,6 +325,24 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
           {/* Fondo difuminado: una sola capa y con la miniatura, para no gastar memoria en iPhone */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={urlPublica(actual.thumb)} alt="" aria-hidden draggable={false} className="absolute inset-0 w-full h-full object-cover" style={{ opacity: 0.5, transform: 'scale(1.2)', filter: 'blur(26px)' }} />
+          {esVideo ? (
+            <div className="absolute inset-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={urlPublica(actual.thumb)} alt="" aria-hidden draggable={false} className="absolute inset-0 w-full h-full object-contain" style={{ opacity: cargada ? 0 : 1 }} />
+              <video
+                ref={video}
+                src={urlPublica(actual.path)}
+                poster={urlPublica(actual.thumb)}
+                playsInline
+                preload="auto"
+                aria-label={actual.invitado ? tr(`Video de ${actual.invitado}`, `Video by ${actual.invitado}`) : tr('Video de un invitado', 'Video by a guest')}
+                className="absolute inset-0 w-full h-full object-contain"
+                onLoadedData={() => setCargadaId(actual.id)}
+                onError={() => { setCargadaId(actual.id); siguiente() }}
+                onEnded={() => siguiente()}
+              />
+            </div>
+          ) : (
           <div ref={foto} className="historia-foto absolute inset-0" style={{ animation: cargada ? `historiaZoom ${DURACION}ms ease-out forwards` : undefined }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={urlPublica(actual.thumb)} alt="" aria-hidden draggable={false} className="absolute inset-0 w-full h-full object-contain" />
@@ -294,6 +357,7 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
               onError={() => setCargadaId(actual.id)}
             />
           </div>
+          )}
         </div>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center">
@@ -322,7 +386,12 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
               </>
             )}
           </div>
-          {cancion && (
+          {esVideo && (
+            <button type="button" onClick={alternarVoz} aria-label={conVoz ? tr('Silenciar video', 'Mute video') : tr('Activar sonido del video', 'Unmute video')} className="w-11 h-11 flex items-center justify-center cursor-pointer">
+              {conVoz ? <Volume2 size={22} /> : <VolumeX size={22} />}
+            </button>
+          )}
+          {cancion && !esVideo && (
             <button type="button" onClick={alternarSonido} aria-label={sonido ? tr('Silenciar música', 'Mute music') : tr('Activar música', 'Play music')} className="w-11 h-11 flex items-center justify-center cursor-pointer">
               {sonido ? <Volume2 size={22} /> : <VolumeX size={22} />}
             </button>
@@ -337,7 +406,9 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
         <div aria-live="polite">
           {!subiendo && fallidas > 0 && (
             <p className="text-sm mb-2" style={{ color: '#FFD7CF' }}>
-              {fallidas === 1 ? tr('1 foto no se pudo subir. Intenta de nuevo.', '1 photo could not be uploaded. Try again.') : tr(`${fallidas} fotos no se pudieron subir. Intenta de nuevo.`, `${fallidas} photos could not be uploaded. Try again.`)}
+              {conVideo
+                ? (fallidas === 1 ? tr('1 archivo no se pudo subir. Intenta de nuevo.', '1 file could not be uploaded. Try again.') : tr(`${fallidas} archivos no se pudieron subir. Intenta de nuevo.`, `${fallidas} files could not be uploaded. Try again.`))
+                : fallidas === 1 ? tr('1 foto no se pudo subir. Intenta de nuevo.', '1 photo could not be uploaded. Try again.') : tr(`${fallidas} fotos no se pudieron subir. Intenta de nuevo.`, `${fallidas} photos could not be uploaded. Try again.`)}
             </p>
           )}
         </div>
@@ -355,7 +426,7 @@ export default function HistoriasAlbum({ slug, cancion, puedeSubir, subiendo, fa
             style={{ background: '#fff', color: '#2B2417' }}
           >
             <ImagePlus size={19} />
-            {subiendo ? `${tr('Subiendo', 'Uploading')} ${subiendo.hechas} / ${subiendo.total}…` : tr('Agregar fotos', 'Add photos')}
+            {subiendo ? `${tr('Subiendo', 'Uploading')} ${subiendo.hechas} / ${subiendo.total}…` : conVideo ? tr('Agregar fotos o videos', 'Add photos or videos') : tr('Agregar fotos', 'Add photos')}
           </button>
         )}
       </div>

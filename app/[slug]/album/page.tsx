@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { ArrowLeft, Download, EyeOff, Eye, X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
+import { ArrowLeft, Download, EyeOff, Eye, X, ChevronLeft, ChevronRight, ImageOff, Play } from 'lucide-react'
+import { esVideoPath, aceptaVideo } from '@/lib/video-album'
 import { SinConexion } from '@/components/SinConexion'
 import { usePanel } from '@/lib/usePanel'
 import { infoAlbum, urlPublica, fechaBonita, listarFotos, ocultarFoto, type InfoAlbum, type FotoAlbum } from '@/lib/album'
@@ -10,6 +11,8 @@ import { usePrefs } from '@/lib/prefs'
 import { esSoloAlbum } from '@/lib/soloAlbum'
 
 type Foto = FotoAlbum
+
+const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 export default function AlbumNoviosPage() {
   const { slug } = useParams<{ slug: string }>()
@@ -41,6 +44,7 @@ export default function AlbumNoviosPage() {
 
   const visibles = useMemo(() => (fotos ?? []).filter(f => verOcultas || !f.oculto), [fotos, verOcultas])
   const ocultas = (fotos ?? []).filter(f => f.oculto).length
+  const nVideos = visibles.filter(f => esVideoPath(f.path)).length
 
   async function alternarOculta(f: Foto) {
     if (!boda) return
@@ -59,7 +63,8 @@ export default function AlbumNoviosPage() {
       try {
         const blob = await fetch(urlPublica(f.path)).then(r => r.blob())
         const quien = (f.invitado ?? 'invitado').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'invitado'
-        z.file(`${String(++n).padStart(4, '0')} - ${quien}.jpg`, blob)
+        const ext = f.path.split('.').pop()?.toLowerCase() || 'jpg'
+        z.file(`${String(++n).padStart(4, '0')} - ${quien}.${ext}`, blob)
       } catch {}
       setZip({ hechas: n, total: lista.length })
     }
@@ -91,9 +96,11 @@ export default function AlbumNoviosPage() {
             <h1 className="serif text-2xl sm:text-3xl font-semibold" style={{ color: 'var(--ink)' }}>{boda?.nombre ?? info?.nombre ?? '…'}</h1>
             {info && (
               <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                {fotos ? `${visibles.length} ${tr('fotos', 'photos')}` : ''}
+                {fotos ? (nVideos
+                  ? `${cuenta(visibles.length - nVideos, tr('foto', 'photo'), tr('fotos', 'photos'))} · ${cuenta(nVideos, 'video', 'videos')}`
+                  : `${visibles.length} ${tr('fotos', 'photos')}`) : ''}
                 {info.estado === 'antes' && ` · ${tr('Se habilita el', 'Opens on')} ${fechaBonita(info.fecha_evento, idioma)}`}
-                {info.estado === 'abierto' && ` · ${tr('Tus invitados pueden subir fotos hasta 7 días después del evento', 'Guests can upload until 7 days after the event')}`}
+                {info.estado === 'abierto' && ` · ${aceptaVideo(slug) ? tr('Tus invitados pueden subir fotos y videos hasta 7 días después del evento', 'Guests can upload until 7 days after the event') : tr('Tus invitados pueden subir fotos hasta 7 días después del evento', 'Guests can upload until 7 days after the event')}`}
                 {info.estado === 'cerrado' && ` · ${tr('Descárgalas: se borran 3 semanas después del evento', 'Download them: they are deleted 3 weeks after the event')}`}
               </p>
             )}
@@ -142,6 +149,11 @@ export default function AlbumNoviosPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={urlPublica(f.thumb)} alt={f.invitado ? `${tr('Foto de', 'Photo by')} ${f.invitado}` : tr('Foto del evento', 'Event photo')} loading="lazy" className={`w-full h-full object-cover ${f.oculto ? 'opacity-35 grayscale' : ''}`} />
               </button>
+              {esVideoPath(f.path) && (
+                <span aria-hidden className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <span className="w-9 h-9 rounded-full bg-black/55 flex items-center justify-center text-white"><Play size={17} fill="currentColor" className="ml-0.5" /></span>
+                </span>
+              )}
               {f.oculto && <span className="absolute top-1 left-1 text-[10px] px-1.5 py-0.5 rounded bg-black/60 text-white">{tr('Oculta', 'Hidden')}</span>}
             </li>
           ))}
@@ -150,8 +162,12 @@ export default function AlbumNoviosPage() {
 
       {foto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90" role="dialog" aria-modal="true" onClick={() => setAbierta(null)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={urlPublica(foto.path)} alt="" className="max-w-[94vw] max-h-[82dvh] object-contain" onClick={e => e.stopPropagation()} />
+          {esVideoPath(foto.path) ? (
+            <video key={foto.id} src={urlPublica(foto.path)} poster={urlPublica(foto.thumb)} controls autoPlay playsInline className="max-w-[94vw] max-h-[82dvh]" onClick={e => e.stopPropagation()} />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={urlPublica(foto.path)} alt="" className="max-w-[94vw] max-h-[82dvh] object-contain" onClick={e => e.stopPropagation()} />
+          )}
           <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-between gap-3 text-white" onClick={e => e.stopPropagation()}>
             <p className="text-sm opacity-80 truncate">{foto.invitado ?? tr('Invitado', 'Guest')}</p>
             <div className="flex items-center gap-2">

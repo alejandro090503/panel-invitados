@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation'
 import { Camera, ImagePlus, Check, Clock, Lock, AlertCircle, CirclePlay } from 'lucide-react'
 import { albumDb, infoAlbum, infoHistorias, fechaBonita, type InfoAlbum, type InfoHistorias } from '@/lib/album'
 import { pareceFoto, reducirConRespaldo, usaRespaldo } from '@/lib/foto-respaldo'
+import { aceptaVideo, esVideoArchivo, videoMuyPesado, tipoVideo, miniaturaVideo, subirVideo, MAX_VIDEO_MB } from '@/lib/video-album'
 import HistoriasAlbum from '@/components/HistoriasAlbum'
 import { usePrefs } from '@/lib/prefs'
 
@@ -23,12 +24,22 @@ async function reducir(file: File, lado: number, calidad: number): Promise<Blob>
 
 const MAX_POR_VEZ = 30
 
+function resumen(fotos: number, videos: number, l: 'es' | 'en'): string {
+  const f = l === 'es' ? (fotos === 1 ? '1 foto' : `${fotos} fotos`) : (fotos === 1 ? '1 photo' : `${fotos} photos`)
+  const v = l === 'es' ? (videos === 1 ? '1 video' : `${videos} videos`) : (videos === 1 ? '1 video' : `${videos} videos`)
+  const enviados = l === 'es' ? (fotos + videos === 1 ? (fotos ? 'enviada.' : 'enviado.') : 'enviados.') : 'sent.'
+  if (!fotos) return `${v} ${enviados}`
+  return `${f} ${l === 'es' ? 'y' : 'and'} ${v} ${enviados}`
+}
+
 export default function SubirFotosPage() {
   const { slug } = useParams<{ slug: string }>()
   const { tr, idioma } = usePrefs()
   const [info, setInfo] = useState<InfoAlbum | null | undefined>(undefined)
   const [nombre, setNombre] = useState('')
-  const [subiendo, setSubiendo] = useState<{ hechas: number; total: number } | null>(null)
+  const [subiendo, setSubiendo] = useState<{ hechas: number; total: number; avance?: number } | null>(null)
+  const [videosListos, setVideosListos] = useState(0)
+  const [pesados, setPesados] = useState(0)
   const [listas, setListas] = useState(0)
   const [errores, setErrores] = useState(0)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -46,7 +57,17 @@ export default function SubirFotosPage() {
 
   async function subir(files: FileList | null) {
     if (!files || !files.length || !info) return
-    const lista = Array.from(files).filter(f => (usaRespaldo(slug) ? pareceFoto(f) : f.type.startsWith('image/'))).slice(0, MAX_POR_VEZ)
+    const conVideo = aceptaVideo(slug)
+    const esFoto = (f: File) => (usaRespaldo(slug) ? pareceFoto(f) : f.type.startsWith('image/'))
+    const validos = Array.from(files).filter(f => esFoto(f) || (conVideo && esVideoArchivo(f)))
+    const muyPesados = conVideo ? validos.filter(f => esVideoArchivo(f) && videoMuyPesado(f)).length : 0
+    const lista = validos.filter(f => !(conVideo && esVideoArchivo(f) && videoMuyPesado(f))).slice(0, MAX_POR_VEZ)
+    setPesados(muyPesados)
+    if (!lista.length) {
+      if (galeria.current) galeria.current.value = ''
+      if (camara.current) camara.current.value = ''
+      return
+    }
     if (files.length > MAX_POR_VEZ) setAviso(tr(`Se suben ${MAX_POR_VEZ} a la vez; después puedes elegir más.`, `Up to ${MAX_POR_VEZ} at a time; you can add more after.`))
     else setAviso(null)
     try { localStorage.setItem('album_nombre', nombre) } catch {}
@@ -55,9 +76,28 @@ export default function SubirFotosPage() {
     const db = albumDb()
     let ok = 0
     let mal = 0
+    let vids = 0
     const subidas: string[] = []
     for (const f of lista) {
       try {
+        if (conVideo && esVideoArchivo(f)) {
+          const { ext, tipo } = tipoVideo(f)
+          const id = crypto.randomUUID()
+          const path = `${slug}/${id}.${ext}`
+          const thumb = `${slug}/t/${id}.jpg`
+          const mini = await miniaturaVideo(f)
+          const hechas = ok + mal
+          await subirVideo(path, f, tipo, p => setSubiendo({ hechas, total: lista.length, avance: p }))
+          const b = await db.storage.from('album').upload(thumb, mini, { contentType: 'image/jpeg', upsert: false })
+          if (b.error) throw b.error
+          const r = await db.rpc('album_registrar', { p_slug: slug, p_path: path, p_thumb: thumb, p_invitado: nombre })
+          if (r.error) throw r.error
+          subidas.push(path)
+          ok++
+          vids++
+          setSubiendo({ hechas: ok + mal, total: lista.length })
+          continue
+        }
         const [grande, mini] = usaRespaldo(slug)
           ? await reducirConRespaldo(f)
           : await Promise.all([reducir(f, 2048, 0.82), reducir(f, 480, 0.72)])
@@ -78,6 +118,7 @@ export default function SubirFotosPage() {
       setSubiendo({ hechas: ok + mal, total: lista.length })
     }
     setListas(n => n + ok)
+    setVideosListos(n => n + vids)
     setErrores(n => n + mal)
     setSubiendo(null)
     if (galeria.current) galeria.current.value = ''
@@ -154,7 +195,11 @@ export default function SubirFotosPage() {
         ) : (
           <>
             <p className="mt-5 text-[15px]" style={{ color: 'var(--ink)' }}>
-              {historias?.activa
+              {aceptaVideo(slug)
+                ? (historias?.activa
+                  ? tr('Comparte las fotos y videos que tomaste. Todos los invitados podrán verlos en las historias.', 'Share the photos and videos you took. All guests will be able to see them in the stories.')
+                  : tr('Comparte las fotos y videos que tomaste. Los novios los recibirán todos.', 'Share the photos and videos you took. The couple will receive them all.'))
+                : historias?.activa
                 ? tr('Comparte las fotos que tomaste. Todos los invitados podrán verlas en las historias.', 'Share the photos you took. All guests will be able to see them in the stories.')
                 : tr('Comparte las fotos que tomaste. Los novios las recibirán todas.', 'Share the photos you took. The couple will receive them all.')}
             </p>
@@ -174,8 +219,8 @@ export default function SubirFotosPage() {
               />
             </label>
 
-            <input ref={galeria} type="file" accept="image/*" multiple hidden onChange={e => subir(e.target.files)} />
-            <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={e => subir(e.target.files)} />
+            <input ref={galeria} type="file" accept={aceptaVideo(slug) ? 'image/*,video/*' : 'image/*'} multiple hidden onChange={e => subir(e.target.files)} />
+            <input ref={camara} type="file" accept={aceptaVideo(slug) ? 'image/*,video/*' : 'image/*'} capture="environment" hidden onChange={e => subir(e.target.files)} />
 
             <div className="grid gap-3 mt-5">
               <button
@@ -185,7 +230,7 @@ export default function SubirFotosPage() {
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-4 text-base font-semibold text-white disabled:opacity-60 cursor-pointer"
                 style={{ background: 'linear-gradient(135deg, #C9A961 0%, #A88A4B 100%)', boxShadow: '0 8px 22px rgba(168,138,75,0.28)' }}
               >
-                <ImagePlus size={20} />{tr('Elegir fotos', 'Choose photos')}
+                <ImagePlus size={20} />{aceptaVideo(slug) ? tr('Elegir fotos o videos', 'Choose photos or videos') : tr('Elegir fotos', 'Choose photos')}
               </button>
               <button
                 type="button"
@@ -194,7 +239,7 @@ export default function SubirFotosPage() {
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-medium disabled:opacity-60 cursor-pointer"
                 style={{ border: '1px solid var(--line)', color: 'var(--ink)', background: 'rgb(var(--surface-rgb) / 0.6)' }}
               >
-                <Camera size={18} />{tr('Tomar una foto', 'Take a photo')}
+                <Camera size={18} />{aceptaVideo(slug) ? tr('Tomar foto o video', 'Take a photo or video') : tr('Tomar una foto', 'Take a photo')}
               </button>
               {verHistorias}
             </div>
@@ -204,16 +249,19 @@ export default function SubirFotosPage() {
                 <div>
                   <p className="text-sm" style={{ color: 'var(--ink)' }}>
                     {tr('Subiendo', 'Uploading')} {subiendo.hechas} / {subiendo.total}…
+                    {subiendo.avance != null && ` ${Math.round(subiendo.avance * 100)}%`}
                   </p>
                   <div className="mt-2 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--line)' }}>
-                    <div className="h-full transition-all" style={{ width: `${(subiendo.hechas / subiendo.total) * 100}%`, background: 'var(--gold-t)' }} />
+                    <div className="h-full transition-all" style={{ width: `${((subiendo.hechas + (subiendo.avance ?? 0)) / subiendo.total) * 100}%`, background: 'var(--gold-t)' }} />
                   </div>
                 </div>
               )}
               {!subiendo && listas > 0 && (
                 <p className="inline-flex items-center gap-1.5 text-sm font-medium" style={{ color: 'var(--ok-t)' }}>
                   <Check size={16} />
-                  {listas === 1 ? tr('¡1 foto enviada! Gracias.', '1 photo sent! Thank you.') : tr(`¡${listas} fotos enviadas! Gracias.`, `${listas} photos sent! Thank you.`)}
+                  {videosListos > 0
+                    ? tr(`¡Listo! ${resumen(listas - videosListos, videosListos, 'es')} Gracias.`, `Done! ${resumen(listas - videosListos, videosListos, 'en')} Thank you.`)
+                    : listas === 1 ? tr('¡1 foto enviada! Gracias.', '1 photo sent! Thank you.') : tr(`¡${listas} fotos enviadas! Gracias.`, `${listas} photos sent! Thank you.`)}
                 </p>
               )}
               {!subiendo && errores > 0 && (
@@ -225,6 +273,13 @@ export default function SubirFotosPage() {
               {!subiendo && errores > 0 && usaRespaldo(slug) && (
                 <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
                   {tr('Si la foto está guardada en la nube, ábrela primero en tu galería para que se descargue. También puedes subir una captura de pantalla de la foto.', 'If the photo is stored in the cloud, open it in your gallery first so it downloads. You can also upload a screenshot of the photo.')}
+                </p>
+              )}
+              {!subiendo && pesados > 0 && (
+                <p className="text-xs mt-1" style={{ color: 'var(--err-t)' }}>
+                  {pesados === 1
+                    ? tr(`1 video pesa más de ${MAX_VIDEO_MB} MB. Recórtalo o elige uno más corto.`, `1 video is over ${MAX_VIDEO_MB} MB. Trim it or choose a shorter one.`)
+                    : tr(`${pesados} videos pesan más de ${MAX_VIDEO_MB} MB. Recórtalos o elige unos más cortos.`, `${pesados} videos are over ${MAX_VIDEO_MB} MB. Trim them or choose shorter ones.`)}
                 </p>
               )}
               {aviso && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{aviso}</p>}
@@ -240,6 +295,7 @@ export default function SubirFotosPage() {
         slug={slug}
         cancion={historias?.cancion ?? null}
         puedeSubir={!cerrado}
+        conVideo={aceptaVideo(slug)}
         subiendo={subiendo}
         fallidas={fallidas}
         nuevas={viendo}
