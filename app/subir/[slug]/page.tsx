@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { Camera, ImagePlus, Check, Clock, Lock, AlertCircle, CirclePlay } from 'lucide-react'
 import { albumDb, infoAlbum, infoHistorias, fechaBonita, type InfoAlbum, type InfoHistorias } from '@/lib/album'
+import { pareceFoto, reducirConRespaldo, usaRespaldo } from '@/lib/foto-respaldo'
 import HistoriasAlbum from '@/components/HistoriasAlbum'
 import { usePrefs } from '@/lib/prefs'
 
@@ -45,10 +46,11 @@ export default function SubirFotosPage() {
 
   async function subir(files: FileList | null) {
     if (!files || !files.length || !info) return
-    const lista = Array.from(files).filter(f => f.type.startsWith('image/')).slice(0, MAX_POR_VEZ)
+    const lista = Array.from(files).filter(f => (usaRespaldo(slug) ? pareceFoto(f) : f.type.startsWith('image/'))).slice(0, MAX_POR_VEZ)
     if (files.length > MAX_POR_VEZ) setAviso(tr(`Se suben ${MAX_POR_VEZ} a la vez; después puedes elegir más.`, `Up to ${MAX_POR_VEZ} at a time; you can add more after.`))
     else setAviso(null)
     try { localStorage.setItem('album_nombre', nombre) } catch {}
+    if (usaRespaldo(slug)) setErrores(0)
     setSubiendo({ hechas: 0, total: lista.length })
     const db = albumDb()
     let ok = 0
@@ -56,7 +58,9 @@ export default function SubirFotosPage() {
     const subidas: string[] = []
     for (const f of lista) {
       try {
-        const [grande, mini] = await Promise.all([reducir(f, 2048, 0.82), reducir(f, 480, 0.72)])
+        const [grande, mini] = usaRespaldo(slug)
+          ? await reducirConRespaldo(f)
+          : await Promise.all([reducir(f, 2048, 0.82), reducir(f, 480, 0.72)])
         const id = crypto.randomUUID()
         const path = `${slug}/${id}.jpg`
         const thumb = `${slug}/t/${id}.jpg`
@@ -216,6 +220,11 @@ export default function SubirFotosPage() {
                 <p className="inline-flex items-center gap-1.5 text-sm mt-1" style={{ color: 'var(--err-t)' }}>
                   <AlertCircle size={15} />
                   {tr(`${errores} no se pudieron subir. Intenta de nuevo con esas.`, `${errores} could not be uploaded. Please try those again.`)}
+                </p>
+              )}
+              {!subiendo && errores > 0 && usaRespaldo(slug) && (
+                <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
+                  {tr('Si la foto está guardada en la nube, ábrela primero en tu galería para que se descargue. También puedes subir una captura de pantalla de la foto.', 'If the photo is stored in the cloud, open it in your gallery first so it downloads. You can also upload a screenshot of the photo.')}
                 </p>
               )}
               {aviso && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{aviso}</p>}
