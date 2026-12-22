@@ -23,6 +23,10 @@ export interface Invitado {
   nombres_asignados: string[] | null
   telefono: string | null
   estado: EstadoInvitado
+  /** Quién registró la última respuesta: 'panel' | 'invitado' | 'invitado_cambio' */
+  respondido_por?: string | null
+  /** Link cerrado: la invitación ya no puede cambiar su respuesta */
+  bloqueado?: boolean
   url_boda: string
   created_at: string
 }

@@ -1,12 +1,14 @@
 'use client'
 import { useRef, useState, type ReactNode } from 'react'
-import { Copy, Check, Trash2, Users, UserCheck, MessageCircle, Pencil, BellRing, PhoneOff } from 'lucide-react'
+import { Copy, Check, Trash2, Users, UserCheck, MessageCircle, Pencil, BellRing, PhoneOff, ClipboardCheck, Lock } from 'lucide-react'
 import type { Invitado, EstadoInvitado } from '@/lib/supabase'
 import { supabase } from '@/lib/supabase'
 import { waLink, mensajeInvitacion, mensajeRecordatorio, normalizarTelefono } from '@/lib/whatsapp'
 import { nombreYaExiste, avisoNombreDuplicado } from '@/lib/duplicados'
 import { usePrefs } from '@/lib/prefs'
 import { TelefonoInput } from './TelefonoInput'
+import { RegistrarRespuesta } from './RegistrarRespuesta'
+import { registroManual } from '@/lib/registro-manual'
 
 interface Props {
   invitado: Invitado
@@ -95,6 +97,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
   const [copied, setCopied]     = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing]   = useState(false)
+  const [registrando, setRegistrando] = useState(false)
   const [saving, setSaving]     = useState(false)
   const [editNombre, setEditNombre]     = useState(invitado.nombre)
   const [editTelefono, setEditTelefono] = useState(invitado.telefono ?? '')
@@ -434,6 +437,16 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
   }
 
   const confirmados = invitado.pases_confirmados || 0
+  const conRegistro = registroManual(invitado.url_boda)
+
+  // Si confirmo todos sus lugares nadie falta, aunque el nombre que quedo
+  // guardado no sea identico al asignado (lo escribieron a mano o el cliente
+  // lo corrigio despues de que confirmaran).
+  const paresAsignados: Emparejado[] = invitado.estado === 'declino'
+    ? asignados.map(() => ({ ok: false }))
+    : invitado.estado === 'confirmado' && confirmados >= asignados.length
+      ? asignados.map(() => ({ ok: true }))
+      : emparejarNombres(asignados, invitado.nombres_confirmados ?? [])
 
   const inputStyle: React.CSSProperties = {
     background: 'rgb(var(--surface-rgb) / 0.9)',
@@ -458,7 +471,14 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
 
       {/* Info */}
       <div className="flex-1 min-w-0">
-        {editing ? (
+        {registrando ? (
+          <RegistrarRespuesta
+            invitado={invitado}
+            asignadosOk={paresAsignados.map(p => p.ok)}
+            onCerrar={() => setRegistrando(false)}
+            onGuardado={() => { setRegistrando(false); onDeleted() }}
+          />
+        ) : editing ? (
           <div className="flex flex-col gap-2">
             <div className="flex flex-col sm:flex-row gap-2">
               <label className="flex-1 min-w-0">
@@ -583,6 +603,23 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
               <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${BADGE[invitado.estado]}`}>
                 {etiqueta(invitado.estado)}
               </span>
+              {invitado.respondido_por === 'panel' && invitado.estado !== 'pendiente' && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ color: 'var(--bronze-t)', background: 'rgba(168,138,75,0.10)', border: '1px solid rgba(168,138,75,0.25)' }}>
+                  {tr('Registrado por ti', 'Recorded by you')}
+                </span>
+              )}
+              {invitado.respondido_por === 'invitado_cambio' && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ color: 'var(--err-t)', background: 'rgba(214,158,46,0.12)', border: '1px solid rgba(214,158,46,0.34)' }}
+                  title={tr('Habías registrado su respuesta y después la cambió desde su link', 'You had recorded their response and they later changed it from their link')}>
+                  {tr('El invitado cambió tu registro', 'Guest changed your record')}
+                </span>
+              )}
+              {conRegistro && invitado.bloqueado && (
+                <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full" style={{ color: 'var(--muted)', border: '1px solid rgba(168,138,75,0.22)' }}
+                  title={tr('Ya no puede cambiar su respuesta desde la invitación', 'They can no longer change their response from the invitation')}>
+                  <Lock size={9} /> {tr('Link cerrado', 'Link closed')}
+                </span>
+              )}
               {tieneTel && (
                 <span className="flex items-center gap-1 text-xs" style={{ color: 'var(--muted)' }}>
                   <MessageCircle size={11} strokeWidth={2} />
@@ -592,17 +629,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
             </div>
 
             {tieneAsignados && (() => {
-              const todosNo = invitado.estado === 'declino'
-              // Si confirmo todos sus lugares nadie falta, aunque el nombre que
-              // quedo guardado no sea identico al asignado (lo escribieron a mano
-              // o el cliente lo corrigio despues de que confirmaran).
-              const todosSi = invitado.estado === 'confirmado'
-                && (invitado.pases_confirmados || 0) >= asignados.length
-              const pares = todosNo
-                ? asignados.map(() => ({ ok: false }) as Emparejado)
-                : todosSi
-                  ? asignados.map(() => ({ ok: true }) as Emparejado)
-                  : emparejarNombres(asignados, invitado.nombres_confirmados ?? [])
+              const pares = paresAsignados
               return (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {asignados.map((n, i) => {
@@ -634,7 +661,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
       </div>
 
       {/* Link preview */}
-      {!editing && !aviso && (
+      {!editing && !registrando && !aviso && (
         <div className="hidden lg:block flex-1 min-w-0">
           <p className="text-xs truncate font-mono" style={{ color: 'var(--muted-2)' }} title={link}>
             {link.length > 55 ? link.slice(0, 55) + '…' : link}
@@ -643,8 +670,8 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
       )}
 
       {/* Acciones */}
-      {!editing && !aviso && (
-        <div className={`flex items-center gap-2 shrink-0${recordarHref ? ' flex-wrap' : ''}`}>
+      {!editing && !registrando && !aviso && (
+        <div className={`flex items-center gap-2 shrink-0${recordarHref || conRegistro ? ' flex-wrap' : ''}`}>
           {tieneTel ? (
             <a
               href={waHref}
@@ -705,6 +732,18 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
               : <><Copy size={13} /><span>{tr('Copiar', 'Copy')}</span></>
             }
           </button>
+
+          {conRegistro && <button
+            type="button"
+            onClick={() => { setAviso(null); setRegistrando(true) }}
+            aria-label={tr(`Registrar la respuesta de ${invitado.nombre}`, `Record the response for ${invitado.nombre}`)}
+            title={tr('Registrar respuesta (si te confirmaron por WhatsApp o llamada)', 'Record response (if they answered by WhatsApp or call)')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 active:scale-95"
+            style={{ background: 'rgba(168,138,75,0.10)', color: 'var(--bronze-t)', border: '1px solid rgba(168,138,75,0.25)' }}
+          >
+            <ClipboardCheck size={13} />
+            <span>{tr('Registrar', 'Record')}</span>
+          </button>}
 
           <button
             onClick={startEdit}

@@ -45,7 +45,10 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'id o nombre es requerido' }, { status: 400, headers: CORS_HEADERS })
   }
 
-  const updateData: Record<string, unknown> = { estado }
+  // `respondido_por` distingue esta respuesta (del link) de la que registra el
+  // cliente desde su panel. Un trigger lo convierte en 'invitado_cambio' si
+  // el invitado cambió lo que el panel había registrado.
+  const updateData: Record<string, unknown> = { estado, respondido_por: 'invitado' }
   if (typeof pases_confirmados === 'number') {
     updateData.pases_confirmados = pases_confirmados
   }
@@ -218,6 +221,7 @@ export async function POST(req: NextRequest) {
       pases_menores: 0,
       pases_confirmados: typeof pases_confirmados === 'number' ? pases_confirmados : 0,
       nombres_confirmados: nombresLimpios,
+      respondido_por: 'invitado',
     })
 
     if (insError) {
