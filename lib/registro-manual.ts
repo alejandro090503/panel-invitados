@@ -5,6 +5,8 @@
  */
 const CON_REGISTRO = [
   'boda-jessica-y-jessica', // panel demo para prospectos
+  'boda-omar-y-cari',
+  'boda-cadmiel-y-leonardo',
 ]
 
 export function registroManual(urlBoda: string): boolean {
