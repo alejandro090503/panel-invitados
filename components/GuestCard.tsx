@@ -124,6 +124,7 @@ export function GuestCard({ invitado, nombreBoda, showMenores = false, onDeleted
     || invitado.url_boda.includes('xv-kenya-jiomara')
     || invitado.url_boda.includes('boda-jesus-y-carmen')
     || invitado.url_boda.includes('xv-alejandra-perez')
+    || invitado.url_boda.includes('xv-viviana-juliet')
     || invitado.url_boda.includes('boda-bruno-y-mafer')
     || invitado.url_boda.includes('cumple-yajaira-resendiz')
     || invitado.url_boda.includes('anabel-y-salvador')
