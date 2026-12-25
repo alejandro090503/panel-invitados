@@ -182,6 +182,8 @@ html.tema-anim, html.tema-anim *, html.tema-anim *::before, html.tema-anim *::af
   position: fixed; right: 14px; bottom: 14px; z-index: 60;
   display: flex; gap: 6px; padding: 5px; border-radius: 999px;
 }
+/* Con una foto del álbum abierta se ocultan: tapaban el botón Descargar en celular */
+body:has(.album-visor) .prefs-flotante { display: none; }
 .prefs-btn {
   height: 38px; min-width: 38px; padding: 0 10px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;

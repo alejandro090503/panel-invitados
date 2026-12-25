@@ -31,6 +31,12 @@ export function urlPublica(path: string): string {
   return `${ALBUM_URL}/storage/v1/object/public/album/${path}`
 }
 
+/** Igual que urlPublica pero obliga a descargar: con la foto en otro dominio,
+ *  el atributo `download` del enlace se ignora y solo se abre la imagen. */
+export function urlDescarga(path: string): string {
+  return `${urlPublica(path)}?download=${encodeURIComponent('album-' + (path.split('/').pop() ?? 'foto.jpg'))}`
+}
+
 /** "sábado 21 de noviembre" */
 export function fechaBonita(fecha: string, lang: 'es' | 'en' = 'es'): string {
   const [y, m, d] = fecha.split('-').map(Number)

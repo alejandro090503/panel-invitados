@@ -6,7 +6,7 @@ import { ArrowLeft, Download, EyeOff, Eye, X, ChevronLeft, ChevronRight, ImageOf
 import { esVideoPath, aceptaVideo } from '@/lib/video-album'
 import { SinConexion } from '@/components/SinConexion'
 import { usePanel } from '@/lib/usePanel'
-import { infoAlbum, urlPublica, fechaBonita, listarFotos, ocultarFoto, type InfoAlbum, type FotoAlbum } from '@/lib/album'
+import { infoAlbum, urlPublica, urlDescarga, fechaBonita, listarFotos, ocultarFoto, type InfoAlbum, type FotoAlbum } from '@/lib/album'
 import { usePrefs } from '@/lib/prefs'
 import { esSoloAlbum } from '@/lib/soloAlbum'
 
@@ -82,7 +82,7 @@ export default function AlbumNoviosPage() {
   if (sinConexion) return <SinConexion onReintentar={reintentar} />
 
   return (
-    <main className="min-h-dvh px-4 py-8 sm:px-6 lg:px-8">
+    <main className="min-h-dvh px-4 pt-8 pb-24 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto">
         {!esSoloAlbum(slug) && (
           <Link href={`/${slug}`} className="inline-flex items-center gap-1.5 text-sm mb-4" style={{ color: 'var(--muted)' }}>
@@ -161,20 +161,20 @@ export default function AlbumNoviosPage() {
       </div>
 
       {foto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90" role="dialog" aria-modal="true" onClick={() => setAbierta(null)}>
+        <div className="album-visor fixed inset-0 z-[70] flex items-center justify-center bg-black/90" role="dialog" aria-modal="true" onClick={() => setAbierta(null)}>
           {esVideoPath(foto.path) ? (
             <video key={foto.id} src={urlPublica(foto.path)} poster={urlPublica(foto.thumb)} controls autoPlay playsInline className="max-w-[94vw] max-h-[82dvh]" onClick={e => e.stopPropagation()} />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={urlPublica(foto.path)} alt="" className="max-w-[94vw] max-h-[82dvh] object-contain" onClick={e => e.stopPropagation()} />
           )}
-          <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-between gap-3 text-white" onClick={e => e.stopPropagation()}>
+          <div className="absolute bottom-0 inset-x-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 text-white" onClick={e => e.stopPropagation()}>
             <p className="text-sm opacity-80 truncate">{foto.invitado ?? tr('Invitado', 'Guest')}</p>
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => alternarOculta(foto)} className="inline-flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg bg-white/10 cursor-pointer">
                 {foto.oculto ? <Eye size={15} /> : <EyeOff size={15} />}{foto.oculto ? tr('Mostrar', 'Show') : tr('Ocultar', 'Hide')}
               </button>
-              <a href={urlPublica(foto.path)} download className="inline-flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg bg-white/10">
+              <a href={urlDescarga(foto.path)} download className="inline-flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg bg-white/10">
                 <Download size={15} />{tr('Descargar', 'Download')}
               </a>
             </div>
